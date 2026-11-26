@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignToText — Real-Time ASL Sign Language Translator</title>
+  <meta name="description" content="SignToText uses a live webcam and a trained CNN model to translate American Sign Language (ASL) hand signs into text in real time." />
+  <meta name="theme-color" content="#06060f" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ── Navbar ─────────────────────────────────────── -->
+  <nav id="navbar" role="navigation" aria-label="Main navigation">
+    <div class="nav-inner">
+      <span class="nav-logo">✋ SignToText</span>
+      <span id="nav-user" aria-live="polite"></span>
+      <button id="btn-open-auth" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-controls="auth-modal">Sign In</button>
+      <button id="btn-logout"    class="btn btn-ghost btn-sm" style="display:none" aria-label="Sign out">Sign Out</button>
+    </div>
+  </nav>
+
+  <!-- ── Hero / Live Camera ─────────────────────────── -->
+  <section id="hero" aria-label="Live ASL Translator">
+    <div class="container">
+
+      <div class="hero-eyebrow">
+        <span></span> Real-Time ASL Recognition
+      </div>
+      <h1 class="hero-title">Sign Language,<br>Into Text</h1>
+      <p class="hero-subtitle">
+        Point your webcam, show an ASL hand sign, and watch the letter appear instantly — powered by a CNN trained on 87,000 images.
+      </p>
+
+      <!-- Camera Panel -->
+      <div class="camera-wrap" id="camera-wrap">
+        <div id="cam-idle" aria-hidden="true">
+          <div class="cam-idle-icon">🎥</div>
+          <p>Click <strong>Start Camera</strong> to begin live translation</p>
+          <p style="font-size:0.78rem; opacity:0.6;">Requires python3 core/server.py to be running</p>
+        </div>
+
+        <video id="webcam" autoplay playsinline aria-label="Live webcam feed"></video>
+        <canvas id="snapshot" aria-hidden="true"></canvas>
+
+        <!-- ROI Guide Box: shows user where to place their hand (#R2/#R5) -->
+        <div id="roi-guide" aria-hidden="true">
+          <div class="roi-corner roi-tl"></div>
+          <div class="roi-corner roi-tr"></div>
+          <div class="roi-corner roi-bl"></div>
+          <div class="roi-corner roi-br"></div>
+          <span class="roi-label">Place hand here</span>
+        </div>
+
+        <!-- Loading spinner (shown between camera start and first prediction) -->
+        <div id="cam-loading" role="status" aria-label="Connecting to prediction server">
+          <div class="spinner"></div>
+          <span style="font-size:0.82rem; color:var(--text-muted);">Connecting…</span>
+        </div>
+
+        <!-- Prediction Badge -->
+        <div id="pred-badge" role="status" aria-live="polite" aria-label="Current prediction">
+          <div>
+            <div class="pred-label">Letter</div>
+            <div id="current-letter">?</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Translated output -->
+      <div class="output-section">
+        <div class="output-header">
+          <span class="output-label">Translated Text</span>
+          <div class="output-actions">
+            <button id="btn-copy"  class="btn btn-ghost btn-icon" title="Copy text" aria-label="Copy translated text">📋</button>
+            <button id="btn-clear" class="btn btn-ghost btn-icon" title="Clear output" aria-label="Clear translated text">🗑</button>
+          </div>
+        </div>
+        <div id="output-box" data-text="" role="log" aria-live="polite" aria-label="Translated letters">
+          <span class="output-placeholder">Translated text appears here…</span>
+        </div>
+      </div>
+
+      <!-- Controls & Status -->
+      <div class="cam-controls">
+        <button id="btn-start" class="btn btn-primary" aria-label="Start camera and prediction">▶ Start Camera</button>
+        <button id="btn-stop"  class="btn btn-danger"  style="display:none" aria-label="Stop camera">⏹ Stop</button>
+        <div id="status-note" class="status-note" role="status" aria-live="polite">
+          Requires <code>python3 core/server.py</code> to be running.
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── Story Section ──────────────────────────────── -->
+  <section id="story" aria-label="About SignToText">
+    <div class="container">
+      <span class="section-label">The Mission</span>
+      <h2 class="section-title">Bridging the Silence Gap</h2>
+      <p class="section-desc">
+        1 in 7 people worldwide experience some form of hearing loss. SignToText makes real-time sign language translation accessible to everyone — no expensive hardware needed.
+      </p>
+
+      <div class="story-grid stagger">
+        <div class="story-card glass-card reveal">
+          <div class="story-icon">🤝</div>
+          <h3>The Problem</h3>
+          <p>ASL users face communication barriers in daily life. Interpreters are scarce, expensive, and not always available in the moment communication is needed most.</p>
+        </div>
+        <div class="story-card glass-card reveal">
+          <div class="story-icon">✨</div>
+          <h3>Our Solution</h3>
+          <p>A browser-based tool that uses your existing webcam and a lightweight CNN model to translate hand signs to text — privately, instantly, and offline-capable.</p>
+        </div>
+        <div class="story-card glass-card reveal">
+          <div class="story-icon">🧠</div>
+          <h3>The Model</h3>
+          <p>Trained on 87,000 high-quality ASL images across 29 classes (A–Z + del, space, nothing) using a 3-layer CNN with BatchNorm, achieving strong validation accuracy.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Pipeline Section ───────────────────────────── -->
+  <section id="pipeline" aria-label="How it works pipeline">
+    <div class="container">
+      <span class="section-label">Under the Hood</span>
+      <h2 class="section-title">How It Works</h2>
+      <p class="section-desc">
+        Six steps from your hand to a letter on screen — all happening in under 1.5 seconds.
+      </p>
+
+      <div class="pipeline-wrap stagger" id="pipeline-wrap">
+        <div class="pipe-step reveal"
+             data-info="Your browser captures a 1080p video frame from your webcam every 1.5 seconds using the MediaDevices API. No video is stored or sent to any server.">
+          <div class="pipe-num">1</div>
+          <div class="pipe-label">Webcam Capture</div>
+        </div>
+        <div class="pipe-step reveal"
+             data-info="The frame is drawn onto an off-screen HTML Canvas and compressed into a base64-encoded JPEG string at 80% quality — reducing payload size significantly.">
+          <div class="pipe-num">2</div>
+          <div class="pipe-label">Frame Encode</div>
+        </div>
+        <div class="pipe-step reveal"
+             data-info="The base64 image is sent via HTTP POST to a local Flask server running at 127.0.0.1:5000. All processing stays on your machine — no cloud required.">
+          <div class="pipe-num">3</div>
+          <div class="pipe-label">HTTP POST</div>
+        </div>
+        <div class="pipe-step reveal"
+             data-info="The Flask server decodes the base64 string, converts it into a PIL image, resizes it to 64×64 pixels, and normalises pixel values to the [0, 1] range.">
+          <div class="pipe-num">4</div>
+          <div class="pipe-label">Preprocess</div>
+        </div>
+        <div class="pipe-step reveal"
+             data-info="The preprocessed image is fed through a 3-block CNN (Conv2D → BatchNorm → MaxPool) followed by GlobalAveragePooling and a Dense classifier — predicting 1 of 29 classes.">
+          <div class="pipe-num">5</div>
+          <div class="pipe-label">CNN Predict</div>
+        </div>
+        <div class="pipe-step reveal"
+             data-info="The predicted letter and confidence score are returned as JSON. If confidence exceeds 60%, the letter is displayed and appended to the running translation.">
+          <div class="pipe-num">6</div>
+          <div class="pipe-label">Display Letter</div>
+        </div>
+      </div>
+
+      <div id="pipe-info-box" aria-live="polite">Hover a step to learn more.</div>
+    </div>
+  </section>
+
+  <!-- ── Roadmap Section ────────────────────────────── -->
+  <section id="roadmap" aria-label="Project roadmap">
+    <div class="container">
+      <span class="section-label">What's Next</span>
+      <h2 class="section-title">The Road Ahead</h2>
+      <p class="section-desc">
+        SignToText is just getting started. Here's the roadmap for future versions.
+      </p>
+
+      <div class="roadmap-grid stagger">
+        <div class="roadmap-card glass-card reveal">
+          <div class="roadmap-phase">Phase 1 — Now</div>
+          <h3>Single-Letter Recognition</h3>
+          <p>A–Z + del, space, nothing. Live webcam. Flask backend. Browser UI.</p>
+        </div>
+        <div class="roadmap-card glass-card reveal">
+          <div class="roadmap-phase">Phase 2 — Next</div>
+          <h3>Word & Sentence Mode</h3>
+          <p>Smart buffering to detect word boundaries. Space gesture inserts spaces automatically.</p>
+        </div>
+        <div class="roadmap-card glass-card reveal">
+          <div class="roadmap-phase">Phase 3 — Future</div>
+          <h3>Multi-Language Output</h3>
+          <p>Translate the detected English text into any language using an integrated translation API.</p>
+        </div>
+        <div class="roadmap-card glass-card reveal">
+          <div class="roadmap-phase">Phase 4 — Vision</div>
+          <h3>Text-to-Speech</h3>
+          <p>Read the translated text aloud using the Web Speech API — enabling true two-way communication.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Footer ─────────────────────────────────────── -->
+  <footer>
+    <div class="container">
+      <p>Built with ❤️ by <strong>Hemant</strong> · <a href="https://github.com" target="_blank" rel="noopener">GitHub</a></p>
+      <p style="margin-top:6px; font-size:0.75rem; opacity:0.5;">SignToText is open-source. Run the backend server locally for full functionality.</p>
+    </div>
+  </footer>
+
+  <!-- ── Auth Modal ──────────────────────────────────── -->
+  <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="auth-modal-title">Welcome Back</h2>
+        <button id="btn-close-modal" aria-label="Close sign in modal">✕</button>
+      </div>
+
+      <div id="modal-error" class="modal-error" role="alert" aria-live="assertive"></div>
+
+      <div class="form-field">
+        <label for="auth-name">Display Name</label>
+        <input type="text" id="auth-name" placeholder="e.g. Hemant" autocomplete="name" maxlength="40" />
+      </div>
+
+      <div class="form-field">
+        <label for="auth-pass">Password <span style="color:var(--text-muted);font-weight:400">(local only)</span></label>
+        <input type="password" id="auth-pass" placeholder="Min 6 characters" autocomplete="current-password" />
+      </div>
+
+      <button id="btn-auth-submit" class="btn btn-primary">Sign In →</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
